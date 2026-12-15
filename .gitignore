@@ -1,0 +1,38 @@
+# dependencies / build output
+node_modules/
+dist/
+dist-ssr/
+.vite/
+coverage/
+
+# python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
+
+# local databases
+*.db
+*.sqlite
+*.sqlite3
+backend/lifekey.db
+backend/test_lifekey.db
+
+# rust / soroban
+contracts/**/target/
+contracts/**/cargo-*.log
+
+# env / secrets
+.env
+.env.local
+.env.*.local
+!.env.example
+
+# editors / os
+.DS_Store
+Thumbs.db
+.idea/
+*.swp
