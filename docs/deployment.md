@@ -1,6 +1,57 @@
 # Deployment
 
-## Frontend (Vercel)
+## Option A: Railway (frontend + backend + Postgres in one project)
+
+Railway can host everything needed for testing: a static/Node web service for `apps/web`, a Python web service for `backend`, and a PostgreSQL database. Both services deploy from the same GitHub repo using different **Root Directories**.
+
+Railway config-as-code files are included:
+
+- `backend/railway.toml` — builds `pip install -r requirements.txt`, starts `uvicorn main:app --host 0.0.0.0 --port $PORT`, health check `/health`
+- `apps/web/railway.toml` — builds `npm run build`, starts `npm start` (`node server.mjs`, a zero-dependency static server with SPA fallback and PWA asset caching), health check `/`
+
+### 1. Create the project and Postgres
+
+1. In Railway: **New Project → Deploy from GitHub repo** → select `Primex-Tech/lifekey`.
+2. Add a **PostgreSQL** service to the project (e.g. name it `Postgres`).
+3. Keep the repo-connected service for the backend first (see below); you will add a second service from the same repo for the frontend.
+
+### 2. Backend service (`lifekey-api`)
+
+1. Select the service → **Settings → Root Directory** = `backend`.
+2. Set **Config-as-code file path** to `/backend/railway.toml` if Railway does not auto-detect it.
+3. **Variables**:
+   - `DATABASE_URL` = `${{Postgres.DATABASE_URL}}` (use the exact Postgres service name; `config.py` converts `postgres://` / `postgresql://` to `postgresql+psycopg://` automatically)
+   - `ENVIRONMENT` = `production`
+   - `RP_ID` = your frontend Railway hostname, e.g. `lifekey-web-production.up.railway.app` (no `https://`)
+   - `EXPECTED_ORIGINS` = `https://lifekey-web-production.up.railway.app` (exact origin, no trailing slash)
+   - `RP_NAME` = `LIFEKEY`
+   - `SESSION_TTL_SECONDS` = `3600`
+   - `QR_SESSION_TTL_SECONDS` = `120`
+   - `STELLAR_HORIZON_URL` = `https://horizon-testnet.stellar.org`
+4. **Settings → Networking → Generate Domain** to get the backend HTTPS URL, e.g. `https://lifekey-api-production.up.railway.app`.
+5. Verify `https://<backend-domain>/health` returns `{"status":"ok",...}`. Tables are created automatically on startup.
+
+### 3. Frontend service (`lifekey-web`)
+
+1. In the same project: **New → GitHub Repo** → select the same `Primex-Tech/lifekey` repo.
+2. **Settings → Root Directory** = `apps/web`.
+3. Set **Config-as-code file path** to `/apps/web/railway.toml` if needed.
+4. **Variables**:
+   - `VITE_API_URL` = `https://<backend-domain>` from step 2 (no trailing slash). This is embedded at **build time**, so set it before/trigger a redeploy after changing it.
+5. **Networking → Generate Domain** to get the frontend HTTPS URL, e.g. `https://lifekey-web-production.up.railway.app`.
+6. Update the backend variables `RP_ID` (hostname only) and `EXPECTED_ORIGINS` (`https://` + hostname) with the actual frontend domain, then redeploy the backend.
+7. Open the frontend URL and test: Create wallet → passkey → Friendbot → Send/Receive → Backup → Devices QR → Merchant checkout.
+
+### Railway notes
+
+- `VITE_API_URL` is read at build time; changing the backend URL requires redeploying the frontend.
+- WebAuthn is bound to `RP_ID` and `EXPECTED_ORIGINS`. If Railway gives you a different domain later, update both and re-register passkeys.
+- Free/trial plans may sleep or have usage limits. WebAuthn ceremony challenges are in memory for 5 minutes, so avoid restarting/redeploying the backend during a passkey ceremony; move challenges to Redis for production scale.
+- If you prefer a single public domain, put the frontend and backend behind a reverse proxy or serve the API under the same domain; the two-service setup above is the simplest way to test on Railway.
+
+## Option B: Vercel frontend + Render backend
+
+### Frontend (Vercel)
 
 1. Import the GitHub repository into Vercel.
 2. Set **Root Directory** to `apps/web`.
@@ -13,7 +64,7 @@
 
 The build generates a PWA manifest and service worker (`vite-plugin-pwa`), so the app is installable from supported browsers.
 
-## Backend (Render)
+### Backend (Render)
 
 The repository includes a Render Blueprint at the repo root (`render.yaml`) that provisions:
 
