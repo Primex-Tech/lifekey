@@ -1,0 +1,36 @@
+databases:
+  - name: lifekey-db
+    databaseName: lifekey
+    user: lifekey
+    plan: free
+
+services:
+  - type: web
+    name: lifekey-api
+    runtime: python
+    rootDir: backend
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health
+    envVars:
+      - key: ENVIRONMENT
+        value: production
+      - key: PYTHON_VERSION
+        value: 3.12.10
+      - key: DATABASE_URL
+        fromDatabase:
+          name: lifekey-db
+          property: connectionString
+      - key: RP_ID
+        sync: false
+      - key: RP_NAME
+        value: LIFEKEY
+      - key: EXPECTED_ORIGINS
+        sync: false
+      - key: SESSION_TTL_SECONDS
+        value: "3600"
+      - key: QR_SESSION_TTL_SECONDS
+        value: "120"
+      - key: STELLAR_HORIZON_URL
+        value: https://horizon-testnet.stellar.org

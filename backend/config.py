@@ -21,6 +21,16 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
 
     @property
+    def sqlalchemy_database_url(self) -> str:
+        """Accept Render/Heroku-style postgres URLs and select the psycopg driver."""
+        url = self.database_url
+        if url.startswith("postgres://"):
+            return "postgresql+psycopg://" + url[len("postgres://") :]
+        if url.startswith("postgresql://"):
+            return "postgresql+psycopg://" + url[len("postgresql://") :]
+        return url
+
+    @property
     def cors_origins(self) -> list[str]:
         return [origin.strip() for origin in self.expected_origins.split(",") if origin.strip()]
 

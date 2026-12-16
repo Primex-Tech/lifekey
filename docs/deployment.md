@@ -13,9 +13,38 @@
 
 The build generates a PWA manifest and service worker (`vite-plugin-pwa`), so the app is installable from supported browsers.
 
-## Backend
+## Backend (Render)
 
-Any Python 3.12 host works (Render, Railway, Fly.io, Docker). The repository includes `backend/Procfile` and `backend/runtime.txt`.
+The repository includes a Render Blueprint at the repo root (`render.yaml`) that provisions:
+
+- a Render Web Service `lifekey-api` (root directory `backend`, Python runtime, health check `/health`)
+- a Render PostgreSQL database `lifekey-db` wired into `DATABASE_URL`
+
+### Deploy with the Render Blueprint
+
+1. Push the repository to GitHub.
+2. In Render: **New → Blueprint**, select the repo, and apply the blueprint.
+3. Fill the two `sync: false` environment variables when prompted:
+   - `RP_ID` = your Vercel domain, for example `lifekey.vercel.app` (no scheme/path)
+   - `EXPECTED_ORIGINS` = `https://lifekey.vercel.app` (add preview URLs or `http://localhost:5173` comma-separated if needed)
+4. After deploy, verify `https://<render-service>.onrender.com/health` returns `{"status":"ok",...}`.
+5. Set the Vercel frontend's `VITE_API_URL` to `https://<render-service>.onrender.com` and redeploy.
+
+The backend normalizes Render's `postgres://` connection string to `postgresql+psycopg://` automatically (`config.py`), and `psycopg[binary]` is included in `requirements.txt`.
+
+> Render's free plan spins the service down after inactivity (first request is slower). WebAuthn challenges are in-memory for 5 minutes, so avoid restarting mid-passkey ceremony; move challenges to Redis for multi-instance production use.
+>
+> If Render no longer offers a free Postgres plan in your account, change the `plan:` value for `lifekey-db` in `render.yaml` (or attach an existing Postgres and set `DATABASE_URL` manually).
+
+### Manual Render setup (without blueprint)
+
+- Root Directory: `backend`
+- Build Command: `pip install -r requirements.txt`
+- Start Command: `uvicorn main:app --host 0.0.0.0 --port $PORT`
+- Health Check Path: `/health`
+- Add a PostgreSQL instance and reference its internal connection string as `DATABASE_URL`.
+
+Any Python 3.12 host works too (Railway, Fly.io, Docker). The repository includes `backend/Procfile` and `backend/runtime.txt`.
 
 Recommended environment variables:
 
@@ -32,11 +61,7 @@ STELLAR_HORIZON_URL=https://horizon-testnet.stellar.org
 
 ### PostgreSQL
 
-The default database is SQLite for local dev. For PostgreSQL:
-
-1. Add `psycopg[binary]` to your deployment requirements (or install it in the host build).
-2. Set `DATABASE_URL=postgresql+psycopg://...`.
-3. Tables are created automatically at startup from SQLAlchemy models (`init_db`). For production, switch to Alembic migrations.
+The default database is SQLite for local dev. `psycopg[binary]` is already in `requirements.txt` and `config.py` accepts `postgres://`, `postgresql://`, or `postgresql+psycopg://` URLs. Tables are created automatically at startup from SQLAlchemy models (`init_db`). For production, switch to Alembic migrations.
 
 ### WebAuthn / passkey requirements
 
@@ -61,7 +86,7 @@ Example `backend/Dockerfile`:
 FROM python:3.12-slim
 WORKDIR /app
 COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt psycopg[binary]
+RUN pip install --no-cache-dir -r requirements.txt
 COPY . .
 EXPOSE 8000
 CMD ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8000"]
