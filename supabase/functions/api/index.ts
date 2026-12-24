@@ -489,13 +489,28 @@ app.get("/api/stellar/transaction/:tx_hash", async (c) => {
 
 app.notFound((c) => c.json({ detail: "Not found." }, 404));
 
-const FUNCTION_PREFIX = "/functions/v1/api";
+// Supabase forwards `/functions/v1/<name>/<rest>` to the function with a path of
+// `/<name>/<rest>` (e.g. `/api/api/wallets`). Strip that leading function-name
+// segment so Hono sees the same routes the FastAPI backend exposed.
+const FUNCTION_NAME = "api";
+const FUNCTION_PREFIX = `/functions/v1/${FUNCTION_NAME}`;
+
+function normalizePath(pathname: string): string {
+  let path = pathname;
+  if (path.startsWith(FUNCTION_PREFIX)) {
+    path = path.slice(FUNCTION_PREFIX.length) || "/";
+  }
+  if (path === `/${FUNCTION_NAME}`) return "/";
+  if (path.startsWith(`/${FUNCTION_NAME}/`)) return path.slice(FUNCTION_NAME.length + 1);
+  return path;
+}
 
 Deno.serve((req) => {
   const url = new URL(req.url);
-  if (url.pathname.startsWith(FUNCTION_PREFIX)) {
+  const normalized = normalizePath(url.pathname);
+  if (normalized !== url.pathname) {
     const rewrittenUrl = new URL(url.toString());
-    rewrittenUrl.pathname = url.pathname.slice(FUNCTION_PREFIX.length) || "/";
+    rewrittenUrl.pathname = normalized;
     const init: RequestInit = { method: req.method, headers: req.headers };
     if (req.method !== "GET" && req.method !== "HEAD") init.body = req.body;
     return app.fetch(new Request(rewrittenUrl.toString(), init));
