@@ -129,6 +129,74 @@ The default database is SQLite for local dev. `psycopg[binary]` is already in `r
 
 WebAuthn ceremony challenges are stored in process memory for 5 minutes. On a multi-instance deployment, either enable sticky sessions or move challenges to Redis. Everything else (wallets, credentials, devices, sessions, backups, payment requests, transactions) is persisted in the database.
 
+## Option C: Vercel frontend + Supabase (Edge Function + Postgres)
+
+The FastAPI backend has been ported to a single Supabase Edge Function (`supabase/functions/api`) that uses Supabase Postgres via the service-role key. The frontend works unchanged: it still calls `/api/...` and `/health`.
+
+### 1. Create the database schema
+
+1. In the Supabase dashboard open **SQL Editor** and run `supabase/migrations/20261224000000_init.sql` (or `supabase db push` after linking the project).
+2. Confirm tables `wallets`, `credentials`, `devices`, `sessions`, `backups`, `payment_requests`, `transactions`, `webauthn_challenges` exist. RLS is enabled with no policies so only the Edge Function (service role) can read/write.
+
+### 2. Configure Edge Function secrets
+
+In **Project Settings → Edge Functions → Secrets** (or via CLI), set:
+
+```env
+ENVIRONMENT=production
+RP_ID=<your-vercel-domain-without-https>          # e.g. lifekey.vercel.app
+RP_NAME=LIFEKEY
+EXPECTED_ORIGINS=https://<your-vercel-domain>     # comma-separated, no trailing slash
+SESSION_TTL_SECONDS=3600
+QR_SESSION_TTL_SECONDS=120
+STELLAR_HORIZON_URL=https://horizon-testnet.stellar.org
+```
+
+`SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` are injected automatically by the Edge Runtime. Do **not** expose the service role key to the frontend.
+
+CLI equivalent:
+
+```bash
+supabase secrets set --project-ref <project-ref> \
+  ENVIRONMENT=production RP_ID=<domain> RP_NAME=LIFEKEY \
+  EXPECTED_ORIGINS=https://<domain> \
+  SESSION_TTL_SECONDS=3600 QR_SESSION_TTL_SECONDS=120 \
+  STELLAR_HORIZON_URL=https://horizon-testnet.stellar.org
+```
+
+### 3. Deploy the Edge Function
+
+```bash
+supabase login
+supabase functions deploy api --project-ref <project-ref> --no-verify-jwt
+```
+
+`verify_jwt = false` is also set in `supabase/config.toml`; JWT verification must be disabled because the app uses its own short-lived bearer session tokens (and passkey ceremonies are unauthenticated). The function enforces its own session checks on `/api/sessions/me`.
+
+Verify:
+
+```bash
+curl https://<project-ref>.supabase.co/functions/v1/api/health
+# {"status":"ok","service":"LIFEKEY API","environment":"production"}
+```
+
+### 4. Point the Vercel frontend at Supabase
+
+In Vercel → Project → Settings → Environment Variables add (Production + Preview):
+
+```env
+VITE_API_URL=https://<project-ref>.supabase.co/functions/v1/api
+```
+
+Redeploy the frontend (`VITE_API_URL` is embedded at build time).
+
+### Notes
+
+- WebAuthn `RP_ID` must be the registrable domain of the Vercel deployment and `EXPECTED_ORIGINS` must include its exact origin. Vercel preview origins (`*.vercel.app`) are allowed for CORS, but passkeys registered on preview URLs are bound to that preview hostname; use the production alias for demos.
+- WebAuthn challenges are now persisted in `webauthn_challenges` (5-minute TTL), so they survive cold starts and work across multiple function instances (unlike the old in-memory FastAPI store).
+- Supabase Edge Functions require a credit card on file for the free tier; small demo usage fits well within the free quota.
+- Keep `backend/` in the repo for local development/tests; it is no longer used in production.
+
 ## Docker (optional)
 
 Example `backend/Dockerfile`:

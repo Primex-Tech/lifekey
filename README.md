@@ -33,8 +33,8 @@ LIFEKEY is a self-custody digital wallet built for **Stellar Hacks: Full Orbit**
 | Auth / biometrics | WebAuthn / passkeys via `@simplewebauthn/browser` + `webauthn` (Python) |
 | Blockchain | Stellar Testnet via `@stellar/stellar-sdk` (Horizon) |
 | Smart contracts | Rust + Soroban SDK 30 |
-| Backend | Python 3.12, FastAPI, SQLAlchemy, Pydantic |
-| Database | SQLite locally (default), PostgreSQL via `DATABASE_URL` |
+| Backend | Supabase Edge Functions (Deno + Hono) in production; Python 3.12, FastAPI, SQLAlchemy, Pydantic kept for local dev |
+| Database | Supabase PostgreSQL (production); SQLite locally |
 | Tests | Vitest, Pytest, Cargo test |
 
 ## Repository layout
@@ -43,7 +43,10 @@ LIFEKEY is a self-custody digital wallet built for **Stellar Hacks: Full Orbit**
 lifekey/
 ├─ apps/
 │  └─ web/                    # React + TypeScript + Tailwind PWA
-├─ backend/                   # FastAPI coordination backend
+├─ supabase/                  # Edge Function API + Postgres migration (production backend)
+│  ├─ functions/api/          # Hono router porting all FastAPI routes
+│  └─ migrations/             # SQL schema
+├─ backend/                   # FastAPI coordination backend (local dev)
 │  ├─ main.py                 # API routes
 │  ├─ models.py               # SQLAlchemy tables
 │  ├─ schemas.py              # Pydantic contracts
